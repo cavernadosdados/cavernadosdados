@@ -477,6 +477,8 @@ function NpcsSection({ tableId, isMaster }: Props) {
       <LoreDetailDialog
         kind="npc"
         item={viewing}
+        tableId={tableId}
+        isMaster={isMaster}
         open={!!viewing}
         onOpenChange={(v) => !v && setViewing(null)}
       />
@@ -767,6 +769,8 @@ function DeitiesSection({ tableId, isMaster }: Props) {
       <LoreDetailDialog
         kind="deity"
         item={viewing}
+        tableId={tableId}
+        isMaster={isMaster}
         open={!!viewing}
         onOpenChange={(v) => !v && setViewing(null)}
       />
@@ -1000,6 +1004,8 @@ function LocationsSection({ tableId, isMaster }: Props) {
       <LoreDetailDialog
         kind="location"
         item={viewing}
+        tableId={tableId}
+        isMaster={isMaster}
         open={!!viewing}
         onOpenChange={(v) => !v && setViewing(null)}
       />
@@ -1283,6 +1289,8 @@ function FactionsSection({ tableId, isMaster }: Props) {
       <LoreDetailDialog
         kind="faction"
         item={viewingFaction}
+        tableId={tableId}
+        isMaster={isMaster}
         open={!!viewingFaction}
         onOpenChange={(v) => !v && setViewingFaction(null)}
       />
@@ -1524,6 +1532,8 @@ function ItemsSection({ tableId, isMaster }: Props) {
       <LoreDetailDialog
         kind="item"
         item={viewing}
+        tableId={tableId}
+        isMaster={isMaster}
         open={!!viewing}
         onOpenChange={(v) => !v && setViewing(null)}
       />
@@ -1840,6 +1850,8 @@ function TimelineSection({ tableId, isMaster }: Props) {
       <LoreDetailDialog
         kind="timeline"
         item={viewing}
+        tableId={tableId}
+        isMaster={isMaster}
         open={!!viewing}
         onOpenChange={(v) => !v && setViewing(null)}
       />
@@ -2130,6 +2142,8 @@ function CodexSection({ tableId, isMaster }: Props) {
       <LoreDetailDialog
         kind="codex"
         item={viewing}
+        tableId={tableId}
+        isMaster={isMaster}
         open={!!viewing}
         onOpenChange={(v) => !v && setViewing(null)}
       />

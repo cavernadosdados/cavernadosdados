@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
+import { LoreInteractions } from "@/components/worldbuilding/LoreInteractions";
 import {
   Users,
   MapPin,
@@ -39,6 +40,8 @@ interface Props {
   onOpenChange: (v: boolean) => void;
   kind: LoreKind;
   item: AnyRow | null;
+  tableId?: string;
+  isMaster?: boolean;
 }
 
 const NPC_STATUS_MAP: Record<string, { label: string; icon: any; className: string }> = {
@@ -77,7 +80,7 @@ function Field({ label, value }: { label: string; value?: React.ReactNode }) {
   );
 }
 
-export function LoreDetailDialog({ open, onOpenChange, kind, item }: Props) {
+export function LoreDetailDialog({ open, onOpenChange, kind, item, tableId, isMaster = false }: Props) {
   const titleIcon =
     kind === "npc" ? <Users className="h-5 w-5 text-primary" />
     : kind === "location" ? <MapPin className="h-5 w-5 text-primary" />
@@ -93,9 +96,11 @@ export function LoreDetailDialog({ open, onOpenChange, kind, item }: Props) {
     kind === "timeline" ? item.title :
     item.name;
 
+  const resolvedTableId = tableId ?? item?.table_id;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl p-0 gap-0">
+      <DialogContent className="max-w-2xl w-[calc(100vw-1.5rem)] sm:w-full p-0 gap-0">
         <DialogHeader className="p-6 pb-4 border-b border-border">
           <DialogTitle className="text-xl flex items-center gap-2">
             {titleIcon}
@@ -112,6 +117,17 @@ export function LoreDetailDialog({ open, onOpenChange, kind, item }: Props) {
           {item && kind === "item" && <ItemBody item={item} />}
           {item && kind === "timeline" && <TimelineBody item={item} />}
           {item && kind === "codex" && <CodexBody item={item} />}
+          {item?.id && resolvedTableId && (
+            <>
+              <Separator />
+              <LoreInteractions
+                tableId={resolvedTableId}
+                loreKind={kind}
+                loreId={item.id}
+                isMaster={isMaster}
+              />
+            </>
+          )}
         </div>
 
         <DialogFooter className="p-4 border-t border-border">
