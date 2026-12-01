@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { useAuth } from "@/hooks/useAuth";
+import { fetchPublicProfilesMap } from "@/lib/publicProfiles";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -58,12 +59,17 @@ const MinhasAventuras = () => {
       const { data, error } = await supabase
         .from("table_applications")
         .select(
-          "id, status, created_at, table_id, tables(id, title, system, theme, platform, duration, max_players, status, master_id, profiles(id, display_name, avatar_url))"
+          "id, status, created_at, table_id, tables(id, title, system, theme, platform, duration, max_players, status, master_id)"
         )
         .eq("player_id", user!.id)
         .order("created_at", { ascending: false });
       if (error) throw error;
-      return (data ?? []) as unknown as AppRow[];
+      const rows = (data ?? []) as unknown as AppRow[];
+      const profilesMap = await fetchPublicProfilesMap(rows.map((r) => r.tables?.master_id));
+      return rows.map((r) => ({
+        ...r,
+        tables: r.tables ? { ...r.tables, profiles: profilesMap.get(r.tables.master_id) ?? null } : null,
+      }));
     },
   });
 

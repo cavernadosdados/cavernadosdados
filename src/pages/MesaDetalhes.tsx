@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { fetchPublicProfilesMap } from "@/lib/publicProfiles";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { CoverImage } from "@/components/CoverImage";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -74,11 +75,13 @@ const MesaDetalhes = () => {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("tables")
-        .select("*, profiles(id, display_name, avatar_url)")
+        .select("*")
         .eq("id", tableId!)
         .maybeSingle();
       if (error) throw error;
-      return data;
+      if (!data) return null;
+      const profilesMap = await fetchPublicProfilesMap([data.master_id]);
+      return { ...data, profiles: profilesMap.get(data.master_id) ?? null };
     },
     enabled: !!tableId,
   });

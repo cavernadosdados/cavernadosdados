@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
+import { fetchPublicProfilesMap } from "@/lib/publicProfiles";
 
 export interface ChatMessage {
   id: string;
@@ -35,12 +36,7 @@ export const useGlobalChat = () => {
       const ids = Array.from(new Set((data ?? []).map((m) => m.user_id)));
       if (ids.length === 0) return [];
 
-      const { data: profiles } = await supabase
-        .from("profiles")
-        .select("id, display_name, avatar_url")
-        .in("id", ids);
-
-      const map = new Map(profiles?.map((p) => [p.id, p]) ?? []);
+      const map = await fetchPublicProfilesMap(ids);
       return (data ?? []).map((m) => ({
         ...m,
         author: map.get(m.user_id)
@@ -77,11 +73,8 @@ export const useGlobalChat = () => {
         { event: "INSERT", schema: "public", table: "global_chat" },
         async (payload) => {
           const row = payload.new as { id: string; user_id: string; content: string; created_at: string };
-          const { data: profile } = await supabase
-            .from("profiles")
-            .select("id, display_name, avatar_url")
-            .eq("id", row.user_id)
-            .maybeSingle();
+          const profileMap = await fetchPublicProfilesMap([row.user_id]).catch(() => new Map());
+          const profile = profileMap.get(row.user_id) ?? null;
 
           qc.setQueryData<ChatMessage[]>(QUERY_KEY, (prev = []) => {
             if (prev.some((m) => m.id === row.id)) return prev;

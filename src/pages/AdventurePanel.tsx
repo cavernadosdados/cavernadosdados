@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useParams, useNavigate, Navigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchPublicProfilesMap } from "@/lib/publicProfiles";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -143,11 +144,12 @@ const AdventurePanel = () => {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("tables")
-        .select("*, profiles(id, display_name, avatar_url)")
+        .select("*")
         .eq("id", tableId!)
         .single();
       if (error) throw error;
-      return data;
+      const profilesMap = await fetchPublicProfilesMap([data.master_id]);
+      return { ...data, profiles: profilesMap.get(data.master_id) ?? null };
     },
     enabled: !!tableId,
   });
@@ -194,11 +196,13 @@ const AdventurePanel = () => {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("table_applications")
-        .select("player_id, profiles(display_name)")
+        .select("player_id")
         .eq("table_id", tableId!)
         .eq("status", "accepted");
       if (error) throw error;
-      return data;
+      const rows = data ?? [];
+      const profilesMap = await fetchPublicProfilesMap(rows.map((r) => r.player_id));
+      return rows.map((r) => ({ ...r, profiles: profilesMap.get(r.player_id) ?? null }));
     },
     enabled: !!tableId,
   });

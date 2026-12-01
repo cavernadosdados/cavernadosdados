@@ -8,6 +8,7 @@ import {
 } from "@/hooks/useSessionPresence";
 import { useAttendanceList } from "@/hooks/useNextSession";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchPublicProfilesMap } from "@/lib/publicProfiles";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,14 +33,16 @@ const useAcceptedPlayers = (tableId: string) => {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("table_applications")
-        .select("player_id, profiles:player_id(id, display_name)")
+        .select("player_id")
         .eq("table_id", tableId)
         .eq("status", "accepted");
       if (error) throw error;
-      return (data ?? []) as Array<{
-        player_id: string;
-        profiles?: { id: string; display_name: string | null } | null;
-      }>;
+      const rows = data ?? [];
+      const profilesMap = await fetchPublicProfilesMap(rows.map((r) => r.player_id));
+      return rows.map((r) => ({
+        player_id: r.player_id,
+        profiles: profilesMap.get(r.player_id) ?? null,
+      }));
     },
   });
 };

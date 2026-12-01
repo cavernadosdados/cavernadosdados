@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
+import { fetchPublicProfilesMap } from "@/lib/publicProfiles";
 
 export function useFavorites() {
   const { user } = useAuth();
@@ -68,13 +69,15 @@ export function useFavoriteTables() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("table_favorites")
-        .select("created_at, tables:table_id(*, profiles(id, display_name, avatar_url))")
+        .select("created_at, tables:table_id(*)")
         .eq("user_id", user!.id)
         .order("created_at", { ascending: false });
       if (error) throw error;
-      return (data ?? [])
+      const tables = (data ?? [])
         .map((row: any) => row.tables)
         .filter((t: any) => !!t);
+      const profilesMap = await fetchPublicProfilesMap(tables.map((t: any) => t.master_id));
+      return tables.map((t: any) => ({ ...t, profiles: profilesMap.get(t.master_id) ?? null }));
     },
   });
 }

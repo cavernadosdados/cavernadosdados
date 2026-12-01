@@ -1,6 +1,7 @@
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserType } from "@/hooks/useUserType";
+import { fetchPublicProfilesMap } from "@/lib/publicProfiles";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -64,14 +65,16 @@ const Dashboard = () => {
       const { data, error } = await supabase
         .from("table_applications")
         .select(
-          "id, status, created_at, message, table_id, tables!inner(id, title, master_id), profiles:player_id(id, display_name, avatar_url)"
+          "id, status, created_at, message, table_id, player_id, tables!inner(id, title, master_id)"
         )
         .eq("status", "pending")
         .eq("tables.master_id", user!.id)
         .order("created_at", { ascending: false })
         .limit(5);
       if (error) throw error;
-      return data ?? [];
+      const rows = data ?? [];
+      const profilesMap = await fetchPublicProfilesMap(rows.map((r: any) => r.player_id));
+      return rows.map((r: any) => ({ ...r, profiles: profilesMap.get(r.player_id) ?? null }));
     },
   });
 
@@ -102,12 +105,17 @@ const Dashboard = () => {
       const { data, error } = await supabase
         .from("table_applications")
         .select(
-          "id, status, created_at, table_id, tables(id, title, status, master_id, profiles:master_id(display_name, avatar_url))"
+          "id, status, created_at, table_id, tables(id, title, status, master_id)"
         )
         .eq("player_id", user!.id)
         .order("created_at", { ascending: false });
       if (error) throw error;
-      return data ?? [];
+      const rows = data ?? [];
+      const profilesMap = await fetchPublicProfilesMap(rows.map((r: any) => r.tables?.master_id));
+      return rows.map((r: any) => ({
+        ...r,
+        tables: r.tables ? { ...r.tables, profiles: profilesMap.get(r.tables.master_id) ?? null } : null,
+      }));
     },
   });
 

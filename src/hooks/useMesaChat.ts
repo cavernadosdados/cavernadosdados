@@ -3,6 +3,7 @@ import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "@/hooks/use-toast";
+import { fetchPublicProfilesMap } from "@/lib/publicProfiles";
 
 export interface MesaChatMessage {
   id: string;
@@ -44,14 +45,7 @@ export const useMesaChat = (tableId: string | undefined) => {
 
       // Hydrate authors from profiles
       const ids = Array.from(new Set(rows.map((m) => m.user_id)));
-      const { data: profiles } = await supabase
-        .from("profiles")
-        .select("id, display_name, avatar_url")
-        .in("id", ids);
-
-      const map = new Map(
-        (profiles ?? []).map((p: any) => [p.id, { display_name: p.display_name, avatar_url: p.avatar_url }])
-      );
+      const map = await fetchPublicProfilesMap(ids);
 
       return rows.map((m) => ({ ...m, author: map.get(m.user_id) ?? null }));
     },
@@ -73,14 +67,11 @@ export const useMesaChat = (tableId: string | undefined) => {
         async (payload: any) => {
           const row = payload.new as MesaChatMessage;
           // Fetch author
-          const { data: profile } = await supabase
-            .from("profiles")
-            .select("display_name, avatar_url")
-            .eq("id", row.user_id)
-            .maybeSingle();
+          const profileMap = await fetchPublicProfilesMap([row.user_id]).catch(() => new Map());
+          const profile = profileMap.get(row.user_id) ?? null;
           const enriched: MesaChatMessage = {
             ...row,
-            author: profile ?? null,
+            author: profile ? { display_name: profile.display_name, avatar_url: profile.avatar_url } : null,
           };
           qc.setQueryData<MesaChatMessage[]>(queryKey, (old) => {
             const list = old ?? [];

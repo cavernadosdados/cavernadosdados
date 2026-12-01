@@ -2,6 +2,7 @@ import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "@/hooks/use-toast";
+import { fetchPublicProfilesMap } from "@/lib/publicProfiles";
 
 export type AttendanceStatus = "confirmed" | "declined" | "pending";
 
@@ -38,19 +39,22 @@ export const useAttendanceList = (tableId?: string, sessionDate?: string | null)
     queryFn: async (): Promise<AttendanceRow[]> => {
       const { data, error } = await supabase
         .from("session_attendance")
-        .select("id, player_id, status, next_session_date, profiles:player_id(display_name, avatar_url)")
+        .select("id, player_id, status, next_session_date")
         .eq("table_id", tableId!)
         .eq("next_session_date", sessionDate!);
       if (error) throw error;
-      return (data ?? []).map((r: any) => ({
-        id: r.id,
-        player_id: r.player_id,
-        status: r.status as AttendanceStatus,
-        next_session_date: r.next_session_date,
-        player: r.profiles
-          ? { display_name: r.profiles.display_name, avatar_url: r.profiles.avatar_url }
-          : undefined,
-      }));
+      const rows = data ?? [];
+      const profilesMap = await fetchPublicProfilesMap(rows.map((r: any) => r.player_id));
+      return rows.map((r: any) => {
+        const p = profilesMap.get(r.player_id);
+        return {
+          id: r.id,
+          player_id: r.player_id,
+          status: r.status as AttendanceStatus,
+          next_session_date: r.next_session_date,
+          player: p ? { display_name: p.display_name, avatar_url: p.avatar_url } : undefined,
+        };
+      });
     },
   });
 };

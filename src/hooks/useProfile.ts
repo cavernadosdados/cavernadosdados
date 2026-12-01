@@ -1,6 +1,8 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
+import { useAuth } from '@/hooks/useAuth';
+import { fetchPublicProfile } from '@/lib/publicProfiles';
 
 export interface Profile {
   id: string;
@@ -35,12 +37,18 @@ export interface UpdateProfileData {
 export const useProfile = (userId?: string) => {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const isOwnProfile = Boolean(userId && user?.id && userId === user.id);
 
   const { data: profile, isLoading, error } = useQuery({
-    queryKey: ['profile', userId],
+    queryKey: ['profile', userId, isOwnProfile ? 'own' : 'public'],
     queryFn: async () => {
       if (!userId) return null;
-      
+
+      if (!isOwnProfile) {
+        return (await fetchPublicProfile(userId)) as Profile | null;
+      }
+
       // Avoid selecting sensitive columns (tokens_balance, xp, onboarding_completed,
       // signup_bonus_claimed) — those are owner-only via dedicated RPCs.
       const { data, error } = await supabase

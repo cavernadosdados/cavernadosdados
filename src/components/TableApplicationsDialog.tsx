@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { GlimerAvatar } from '@/components/GlimerAvatar';
 import { supabase } from '@/integrations/supabase/client';
+import { fetchPublicProfilesMap } from '@/lib/publicProfiles';
 import { toast } from '@/hooks/use-toast';
 import { Check, X, Star } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -25,14 +26,16 @@ export function TableApplicationsDialog({ open, onOpenChange, tableId, tableTitl
     queryFn: async () => {
       const { data, error } = await supabase
         .from('table_applications')
-        .select('*, profiles(id, display_name)')
+        .select('*')
         .eq('table_id', tableId)
         // Priority first, then by priority_at desc, then by created_at asc (older first within same priority)
         .order('is_priority', { ascending: false })
         .order('priority_at', { ascending: false, nullsFirst: false })
         .order('created_at', { ascending: false });
       if (error) throw error;
-      return data;
+      const rows = data ?? [];
+      const profilesMap = await fetchPublicProfilesMap(rows.map((r) => r.player_id));
+      return rows.map((r) => ({ ...r, profiles: profilesMap.get(r.player_id) ?? null }));
     },
     enabled: open,
   });

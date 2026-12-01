@@ -1,5 +1,6 @@
 import { ChangeEvent, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { fetchPublicProfilesMap } from "@/lib/publicProfiles";
 import {
   Dialog,
   DialogContent,
@@ -146,12 +147,7 @@ export function CharacterSheetsDialog({
       const rows = (data ?? []) as CharacterSheet[];
       const ownerIds = [...new Set(rows.map((sheet) => sheet.owner_id))];
       if (ownerIds.length === 0) return [] as SheetWithProfile[];
-      const { data: profiles, error: profileError } = await supabase
-        .from("profiles")
-        .select("id, display_name")
-        .in("id", ownerIds);
-      if (profileError) throw profileError;
-      const profilesById = new Map((profiles ?? []).map((profile) => [profile.id, profile]));
+      const profilesById = await fetchPublicProfilesMap(ownerIds);
       return rows.map((sheet) => ({ ...sheet, profile: profilesById.get(sheet.owner_id) }));
     },
   });

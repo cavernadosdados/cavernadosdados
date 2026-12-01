@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchPublicProfilesMap } from "@/lib/publicProfiles";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -56,11 +57,13 @@ const Explorar = () => {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("tables")
-        .select("*, profiles(id, display_name, avatar_url)")
+        .select("*")
         .eq("status", "open")
         .order("created_at", { ascending: false });
       if (error) throw error;
-      return data ?? [];
+      const rows = data ?? [];
+      const profilesMap = await fetchPublicProfilesMap(rows.map((t) => t.master_id));
+      return rows.map((t) => ({ ...t, profiles: profilesMap.get(t.master_id) ?? null }));
     },
   });
 
