@@ -1787,6 +1787,35 @@ export type Database = {
           total_sessions: number
         }[]
       }
+      get_public_profile: {
+        Args: { _user_id: string }
+        Returns: {
+          active_tables_count: number
+          apps_used: string[]
+          availability_days: string[]
+          availability_periods: string[]
+          avatar_url: string
+          bio: string
+          created_at: string
+          discord_link: string
+          display_name: string
+          experience_years: number
+          id: string
+          master_systems: string[]
+          plays_in_person: boolean
+          preferred_themes: string[]
+          updated_at: string
+          user_type: Database["public"]["Enums"]["user_type"]
+        }[]
+      }
+      get_public_profiles: {
+        Args: { _user_ids: string[] }
+        Returns: {
+          avatar_url: string
+          display_name: string
+          id: string
+        }[]
+      }
       get_public_table: {
         Args: { _table_id: string }
         Returns: {
@@ -1847,6 +1876,10 @@ export type Database = {
           _role: Database["public"]["Enums"]["app_role"]
           _user_id: string
         }
+        Returns: boolean
+      }
+      is_global_chat_message_hidden: {
+        Args: { _message_id: string }
         Returns: boolean
       }
       is_session_log_participant: {
