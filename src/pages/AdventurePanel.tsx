@@ -15,7 +15,12 @@ import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { GlimerAvatar } from "@/components/GlimerAvatar";
 import { SessionFeedbackDialog } from "@/components/SessionFeedbackDialog";
-import { EndSessionPanel } from "@/components/EndSessionPanel";
+import { EndSessionPanel, type EndSessionDiscordPayload } from "@/components/EndSessionPanel";
+import {
+  extractScheduleClockTime,
+  isValidDiscordWebhookUrl,
+  shouldNotifyNextSessionSchedule,
+} from "@/lib/discordWebhook";
 import { CampaignDiary } from "@/components/CampaignDiary";
 import { MesaChat } from "@/components/MesaChat";
 import { ChipSelector } from "@/components/ChipSelector";
@@ -94,7 +99,7 @@ function toDateLocal(iso: string): string {
 
 /** Combina YYYY-MM-DD + HH:mm -> ISO timestamp local. Se hora vazia, usa 20:00. */
 function combineDateTime(date: string, time?: string | null): string {
-  const safeTime = time && /^\d{2}:\d{2}/.test(time) ? time.slice(0, 5) : "20:00";
+  const safeTime = extractScheduleClockTime(time);
   return new Date(`${date}T${safeTime}:00`).toISOString();
 }
 
@@ -369,14 +374,19 @@ const AdventurePanel = () => {
   };
 
   const handleTestWebhook = async () => {
-    if (!form.discord_webhook_url) {
+    const trimmedUrl = form.discord_webhook_url.trim();
+    if (!trimmedUrl) {
       toast({ title: "URL vazia", description: "Cole a URL do webhook do Discord primeiro.", variant: "destructive" });
+      return;
+    }
+    if (!isValidDiscordWebhookUrl(trimmedUrl)) {
+      toast({ title: "URL inválida", description: "Cole uma URL válida de webhook do Discord.", variant: "destructive" });
       return;
     }
     setTestingWebhook(true);
     try {
       const res = await supabase.functions.invoke("discord-webhook", {
-        body: { webhook_url: form.discord_webhook_url, type: "test" },
+        body: { webhook_url: trimmedUrl, type: "test", table_id: tableId },
       });
       if (res.error) throw res.error;
       if (res.data?.error) throw new Error(res.data.error);
@@ -388,14 +398,30 @@ const AdventurePanel = () => {
     }
   };
 
-  const sendDiscordSessionEnd = async (sessionNumber: number) => {
-    const webhookUrl = form.discord_webhook_url || (campaign as any)?.discord_webhook_url;
+  const sendDiscordSessionEnd = async (payload: EndSessionDiscordPayload) => {
+    const webhookUrl = form.discord_webhook_url.trim() || discordWebhookUrl?.trim() || "";
     if (!webhookUrl) return true;
     try {
       const result = await supabase.functions.invoke("discord-webhook", {
-        body: { webhook_url: webhookUrl, type: "session_end", table_title: table?.title, table_id: tableId, session_number: sessionNumber },
+        body: {
+          webhook_url: webhookUrl,
+          type: "session_end",
+          table_title: table?.title,
+          table_id: tableId,
+          session_number: payload.sessionNumber,
+          session_title: payload.title,
+          session_date: payload.sessionDate,
+          narrative: payload.narrative,
+          attended_count: payload.attendedCount,
+          total_players: payload.totalPlayers,
+          notify_players: payload.notifyPlayers,
+        },
       });
       if (result.error || result.data?.error) throw result.error ?? new Error(result.data.error);
+      await supabase
+        .from("session_logs")
+        .update({ sent_to_discord: true })
+        .eq("id", payload.sessionLogId);
       return true;
     } catch (err) {
       console.error("Discord webhook error:", err);
@@ -405,10 +431,23 @@ const AdventurePanel = () => {
 
   const handleSave = async () => {
     if (!tableId || !user) return;
+    const trimmedWebhook = form.discord_webhook_url.trim();
+    if (trimmedWebhook && !isValidDiscordWebhookUrl(trimmedWebhook)) {
+      toast({
+        title: "URL de webhook inválida",
+        description: "Confira a URL do webhook do Discord antes de salvar.",
+        variant: "destructive",
+      });
+      return;
+    }
     setSaving(true);
     try {
+      const previousNextSessionDate = (campaign as any)?.next_session_date ?? null;
       // Normaliza next_session_date: "" -> null; combina YYYY-MM-DD com schedule_time -> ISO
-      const payload: Record<string, any> = { ...form };
+      const payload: Record<string, any> = {
+        ...form,
+        discord_webhook_url: trimmedWebhook || null,
+      };
       if (form.next_session_date && isPastDate(form.next_session_date)) {
         // Não permite agendar no passado: força limpeza
         payload.next_session_date = null;
@@ -430,7 +469,46 @@ const AdventurePanel = () => {
           .insert({ table_id: tableId, ...payload });
         if (error) throw error;
       }
-      toast({ title: "Salvo!", description: "Detalhes da campanha atualizados." });
+
+      const effectiveWebhook = trimmedWebhook;
+      const shouldSendScheduleNotice = shouldNotifyNextSessionSchedule(
+        previousNextSessionDate,
+        payload.next_session_date,
+        effectiveWebhook,
+      );
+
+      if (shouldSendScheduleNotice) {
+        try {
+          const res = await supabase.functions.invoke("discord-webhook", {
+            body: {
+              webhook_url: effectiveWebhook,
+              type: "next_session_scheduled",
+              table_id: tableId,
+              table_title: table?.title,
+              next_session_date: payload.next_session_date,
+              schedule_time: form.schedule_time || null,
+              platform: table?.platform || null,
+              is_reschedule: Boolean(previousNextSessionDate),
+            },
+          });
+          if (res.error || res.data?.error) {
+            throw res.error ?? new Error(res.data.error);
+          }
+          toast({
+            title: "Sessão agendada e avisada! 📅",
+            description: "Detalhes salvos e aviso enviado ao canal do Discord.",
+          });
+        } catch (webhookErr: any) {
+          console.error("Discord next session webhook error:", webhookErr);
+          toast({
+            title: "Salvo, mas o aviso no Discord falhou",
+            description: webhookErr?.message || "Verifique o webhook na aba Integrações.",
+            variant: "destructive",
+          });
+        }
+      } else {
+        toast({ title: "Salvo!", description: "Detalhes da campanha atualizados." });
+      }
       refetchCampaign();
       refetchDiscordWebhook();
     } catch (err: any) {
@@ -1108,7 +1186,7 @@ const AdventurePanel = () => {
               tableTitle={table.title}
               tableSystem={table.system}
               isMaster={isMaster}
-              webhookUrl={form.discord_webhook_url}
+              webhookUrl={form.discord_webhook_url.trim() || discordWebhookUrl?.trim() || ""}
             />
           </TabsContent>
 
@@ -1167,7 +1245,7 @@ const AdventurePanel = () => {
                       className="mt-1 bg-background/50 font-mono text-xs"
                     />
                     <p className="text-xs text-muted-foreground mt-1">
-                      Ao finalizar uma sessão, uma mensagem será enviada automaticamente ao canal configurado.
+                      Avisos automáticos serão enviados ao canal configurado quando você agendar a próxima sessão ou fechar o diário da rodada.
                     </p>
                   </div>
 

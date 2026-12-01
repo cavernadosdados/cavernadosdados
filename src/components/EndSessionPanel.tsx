@@ -18,6 +18,17 @@ interface Player {
   profiles?: { display_name?: string | null } | null;
 }
 
+export interface EndSessionDiscordPayload {
+  sessionLogId: string;
+  sessionNumber: number;
+  title: string;
+  sessionDate: string;
+  narrative: string;
+  attendedCount: number;
+  totalPlayers: number;
+  notifyPlayers: boolean;
+}
+
 interface EndSessionPanelProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -25,7 +36,7 @@ interface EndSessionPanelProps {
   tableTitle: string;
   players: Player[];
   hasDiscord: boolean;
-  sendDiscord: (sessionNumber: number) => Promise<boolean>;
+  sendDiscord: (payload: EndSessionDiscordPayload) => Promise<boolean>;
   onCompleted: (sessionLogId: string, sessionNumber: number) => void;
 }
 
@@ -67,7 +78,12 @@ export function EndSessionPanel({
       setPresence(Object.fromEntries(players.map((p) => [p.player_id, "attended"])));
       setRatings({});
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  useEffect(() => {
+    if (open) setPublishDiscord(hasDiscord);
+  }, [open, hasDiscord]);
 
   const attendedCount = useMemo(
     () => Object.values(presence).filter((status) => status === "attended").length,
@@ -118,7 +134,18 @@ export function EndSessionPanel({
       const result = data as unknown as { session_log_id: string; session_number: number };
 
       let discordSent = true;
-      if (publishDiscord && hasDiscord) discordSent = await sendDiscord(result.session_number);
+      if (publishDiscord && hasDiscord) {
+        discordSent = await sendDiscord({
+          sessionLogId: result.session_log_id,
+          sessionNumber: result.session_number,
+          title: title.trim(),
+          sessionDate,
+          narrative: narrative.trim(),
+          attendedCount,
+          totalPlayers: players.length,
+          notifyPlayers,
+        });
+      }
 
       toast({
         title: `Sessão ${result.session_number} encerrada`,
@@ -245,7 +272,12 @@ export function EndSessionPanel({
                 <Switch checked={notifyPlayers} onCheckedChange={setNotifyPlayers} />
               </div>
               <div className="flex items-center gap-4 rounded-md border border-border bg-background/35 p-4">
-                <div className="min-w-0 flex-1"><p className="flex items-center gap-2 text-sm font-medium"><Send className="h-4 w-4 text-secondary" /> Avisar no Discord</p></div>
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-2 text-sm font-medium"><Send className="h-4 w-4 text-secondary" /> Avisar no canal do Discord</p>
+                  <p className="text-xs text-muted-foreground">
+                    {hasDiscord ? "Envia o resumo do capítulo e presenças ao fechar o diário." : "Configure um webhook na aba Integrações para ativar."}
+                  </p>
+                </div>
                 <Switch checked={publishDiscord} onCheckedChange={setPublishDiscord} disabled={!hasDiscord} />
               </div>
             </div>

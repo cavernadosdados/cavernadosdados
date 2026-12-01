@@ -7,6 +7,22 @@ const corsHeaders = {
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
+const PUBLIC_APP_URL = "https://cavernadosdados.lovable.app";
+const DISCORD_WEBHOOK_RE =
+  /^https:\/\/(canary\.|ptb\.)?discord(app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/i;
+
+function formatBrazilDateTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    weekday: "long",
+    day: "2-digit",
+    month: "long",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -34,7 +50,8 @@ Deno.serve(async (req) => {
     }
 
     const payload = await req.json();
-    const { webhook_url, type, table_title, table_id } = payload;
+    const { type, table_title, table_id } = payload;
+    const rawWebhookUrl = typeof payload.webhook_url === "string" ? payload.webhook_url.trim() : "";
 
     // ----- AUTHZ: only the master of the table can trigger Discord posts,
     // and the webhook URL must match the one stored for that table.
@@ -55,29 +72,28 @@ Deno.serve(async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-    const { data: details } = await userClient
-      .from("campaign_details")
-      .select("discord_webhook_url")
-      .eq("table_id", table_id)
-      .maybeSingle();
-    const allowedUrl = (details?.discord_webhook_url ?? "").trim();
-    // Allow either the configured webhook OR (only on "test" type) the URL the
-    // master is currently trying to validate before saving it.
-    if (type !== "test" && (!allowedUrl || allowedUrl !== webhook_url)) {
+    const { data: storedWebhook } = await userClient.rpc("get_my_campaign_discord_webhook", {
+      _table_id: table_id,
+    });
+    const allowedUrl = (typeof storedWebhook === "string" ? storedWebhook : "").trim();
+    const targetUrl = type === "test" ? rawWebhookUrl : (rawWebhookUrl || allowedUrl);
+
+    // For non-test events, the destination must match the stored table webhook.
+    if (type !== "test" && (!allowedUrl || allowedUrl !== targetUrl)) {
       return new Response(JSON.stringify({ error: "webhook_url_mismatch" }), {
         status: 403,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    if (!webhook_url || typeof webhook_url !== "string" || !webhook_url.startsWith("https://discord.com/api/webhooks/")) {
+    if (!targetUrl || !DISCORD_WEBHOOK_RE.test(targetUrl)) {
       return new Response(JSON.stringify({ error: "URL de webhook inválida" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    const tableUrl = `https://id-preview--3486f931-b87f-4e60-a7b2-b20cd9a29aa2.lovable.app/dashboard/mesa/${table_id}`;
+    const tableUrl = `${PUBLIC_APP_URL}/dashboard/mesa/${table_id}`;
     let body: Record<string, unknown>;
 
     if (type === "test") {
@@ -89,18 +105,94 @@ Deno.serve(async (req) => {
           color: 0xCBA35C,
         }],
       };
-    } else if (type === "session_end") {
+    } else if (type === "next_session_scheduled") {
+      const { next_session_date, schedule_time, platform, is_reschedule } = payload;
+      if (!next_session_date || typeof next_session_date !== "string" || Number.isNaN(Date.parse(next_session_date))) {
+        return new Response(JSON.stringify({ error: "invalid_next_session_date" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const unixSec = Math.floor(Date.parse(next_session_date) / 1000);
+      const brLabel = formatBrazilDateTime(next_session_date);
+      const fields: Array<{ name: string; value: string; inline?: boolean }> = [
+        {
+          name: "🗓️ Data e Horário",
+          value: `<t:${unixSec}:F> (<t:${unixSec}:R>)\n${brLabel} (GMT-3)`,
+        },
+      ];
+      if (platform && typeof platform === "string") {
+        fields.push({ name: "🎮 Plataforma", value: platform, inline: true });
+      }
+      if (schedule_time && typeof schedule_time === "string") {
+        fields.push({ name: "⏰ Rotina da Mesa", value: schedule_time, inline: true });
+      }
+      fields.push({
+        name: "✅ Presença",
+        value: `[Confirmar presença na mesa](${tableUrl})`,
+      });
+
       body = {
         embeds: [{
-          title: "⚔️ Aventura Finalizada!",
-          description: `O mestre encerrou a sessão de **${table_title || "hoje"}**.\n\nNão esqueçam de registrar sua avaliação na plataforma para ganhar seus pontos!`,
+          author: { name: table_title || "Caverna dos Dados" },
+          title: is_reschedule ? "📅 Próxima Sessão Remarcada!" : "📅 Próxima Sessão Agendada!",
+          description: is_reschedule
+            ? `O mestre atualizou a data da próxima sessão de **${table_title || "sua campanha"}**. Confirme sua presença na plataforma!`
+            : `A próxima sessão de **${table_title || "sua campanha"}** foi marcada. Prepare sua ficha e confirme presença!`,
           color: 0xCBA35C,
-          footer: { text: "Caverna dos Dados • Sistema de Feedback" },
+          fields,
+          footer: { text: "Caverna dos Dados • Agenda da Campanha" },
           timestamp: new Date().toISOString(),
-          fields: [{
-            name: "📋 Avaliar Sessão",
-            value: `[Clique aqui para avaliar](${tableUrl})`,
-          }],
+        }],
+      };
+    } else if (type === "session_end") {
+      const {
+        session_number,
+        session_title,
+        narrative,
+        attended_count,
+        total_players,
+        notify_players,
+      } = payload;
+      const cleanNarrative = typeof narrative === "string" ? narrative.trim() : "";
+      const excerpt = cleanNarrative.length > 1200
+        ? `${cleanNarrative.slice(0, 1197).trimEnd()}...`
+        : cleanNarrative;
+      const heading = session_number
+        ? `⚔️ Sessão ${session_number}${session_title ? `: ${session_title}` : " Encerrada"}`
+        : "⚔️ Aventura Finalizada!";
+      const description = excerpt
+        ? `${excerpt}\n\n*O mestre fechou o diário desta rodada em **${table_title || "sua campanha"}**.*`
+        : `O mestre encerrou a sessão de **${table_title || "hoje"}** e selou o novo capítulo no Diário da Campanha.`;
+      const fields: Array<{ name: string; value: string; inline?: boolean }> = [];
+      if (typeof total_players === "number" && total_players > 0) {
+        fields.push({
+          name: "🛡️ Presença",
+          value: `${attended_count ?? 0}/${total_players} aventureiro(s) presente(s)`,
+          inline: true,
+        });
+      }
+      if (notify_players !== false) {
+        fields.push({
+          name: "📋 Avaliar Sessão",
+          value: `[Clique aqui para avaliar](${tableUrl})`,
+          inline: true,
+        });
+      }
+      fields.push({
+        name: "📖 Diário da Campanha",
+        value: `[Ler capítulo e escrever relato](${tableUrl})`,
+      });
+
+      body = {
+        embeds: [{
+          author: { name: table_title || "Caverna dos Dados" },
+          title: heading,
+          description,
+          color: 0xCBA35C,
+          footer: { text: "Caverna dos Dados • Diário da Rodada" },
+          timestamp: new Date().toISOString(),
+          fields,
         }],
       };
     } else if (type === "diary_entry") {
@@ -135,7 +227,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    const discordRes = await fetch(webhook_url, {
+    const discordRes = await fetch(targetUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
