@@ -380,6 +380,52 @@ export type Database = {
         }
         Relationships: []
       }
+      lore_comments: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          lore_id: string
+          lore_kind: string
+          table_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          lore_id: string
+          lore_kind: string
+          table_id: string
+          user_id: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          lore_id?: string
+          lore_kind?: string
+          table_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lore_comments_table_id_fkey"
+            columns: ["table_id"]
+            isOneToOne: false
+            referencedRelation: "tables"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lore_comments_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lore_deities: {
         Row: {
           alignment: string | null
@@ -487,6 +533,49 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      lore_likes: {
+        Row: {
+          created_at: string
+          id: string
+          lore_id: string
+          lore_kind: string
+          table_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          lore_id: string
+          lore_kind: string
+          table_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          lore_id?: string
+          lore_kind?: string
+          table_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lore_likes_table_id_fkey"
+            columns: ["table_id"]
+            isOneToOne: false
+            referencedRelation: "tables"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lore_likes_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       lore_locations: {
         Row: {
@@ -1888,6 +1977,10 @@ export type Database = {
       }
       is_table_participant: {
         Args: { _table_id: string; _user_id: string }
+        Returns: boolean
+      }
+      lore_item_exists: {
+        Args: { _lore_id: string; _lore_kind: string; _table_id: string }
         Returns: boolean
       }
       public_accepted_count: { Args: { _table_id: string }; Returns: number }
