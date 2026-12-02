@@ -269,6 +269,119 @@ export type Database = {
         }
         Relationships: []
       }
+      combat_entries: {
+        Row: {
+          conditions: string[]
+          created_at: string
+          hp: number | null
+          id: string
+          initiative: number
+          is_hidden: boolean
+          is_player: boolean
+          max_hp: number | null
+          name: string
+          sheet_id: string | null
+          sort_order: number
+          table_id: string
+          tracker_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          conditions?: string[]
+          created_at?: string
+          hp?: number | null
+          id?: string
+          initiative?: number
+          is_hidden?: boolean
+          is_player?: boolean
+          max_hp?: number | null
+          name: string
+          sheet_id?: string | null
+          sort_order?: number
+          table_id: string
+          tracker_id: string
+          updated_at?: string
+        }
+        Update: {
+          conditions?: string[]
+          created_at?: string
+          hp?: number | null
+          id?: string
+          initiative?: number
+          is_hidden?: boolean
+          is_player?: boolean
+          max_hp?: number | null
+          name?: string
+          sheet_id?: string | null
+          sort_order?: number
+          table_id?: string
+          tracker_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "combat_entries_sheet_id_fkey"
+            columns: ["sheet_id"]
+            isOneToOne: false
+            referencedRelation: "character_sheets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "combat_entries_table_id_fkey"
+            columns: ["table_id"]
+            isOneToOne: false
+            referencedRelation: "tables"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "combat_entries_tracker_id_fkey"
+            columns: ["tracker_id"]
+            isOneToOne: false
+            referencedRelation: "combat_trackers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      combat_trackers: {
+        Row: {
+          active: boolean
+          created_at: string
+          current_index: number
+          id: string
+          round: number
+          table_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          current_index?: number
+          id?: string
+          round?: number
+          table_id: string
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          current_index?: number
+          id?: string
+          round?: number
+          table_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "combat_trackers_table_id_fkey"
+            columns: ["table_id"]
+            isOneToOne: true
+            referencedRelation: "tables"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cosmetic_items: {
         Row: {
           created_at: string
@@ -330,6 +443,51 @@ export type Database = {
         }
         Relationships: []
       }
+      dice_rolls: {
+        Row: {
+          created_at: string
+          crit: string | null
+          formula: string
+          id: string
+          is_secret: boolean
+          results: NonNullable<Json>
+          table_id: string
+          total: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          crit?: string | null
+          formula: string
+          id?: string
+          is_secret?: boolean
+          results: NonNullable<Json>
+          table_id: string
+          total: number
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          crit?: string | null
+          formula?: string
+          id?: string
+          is_secret?: boolean
+          results?: NonNullable<Json>
+          table_id?: string
+          total?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dice_rolls_table_id_fkey"
+            columns: ["table_id"]
+            isOneToOne: false
+            referencedRelation: "tables"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       global_chat: {
         Row: {
           content: string
@@ -351,6 +509,63 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      handouts: {
+        Row: {
+          body: string | null
+          created_at: string
+          created_by: string
+          fog_enabled: boolean
+          fog_mask: NonNullable<Json>
+          id: string
+          image_path: string | null
+          kind: string
+          recipients: string[] | null
+          revealed_at: string | null
+          table_id: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          body?: string | null
+          created_at?: string
+          created_by: string
+          fog_enabled?: boolean
+          fog_mask?: NonNullable<Json>
+          id?: string
+          image_path?: string | null
+          kind: string
+          recipients?: string[] | null
+          revealed_at?: string | null
+          table_id: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          body?: string | null
+          created_at?: string
+          created_by?: string
+          fog_enabled?: boolean
+          fog_mask?: NonNullable<Json>
+          id?: string
+          image_path?: string | null
+          kind?: string
+          recipients?: string[] | null
+          revealed_at?: string | null
+          table_id?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "handouts_table_id_fkey"
+            columns: ["table_id"]
+            isOneToOne: false
+            referencedRelation: "tables"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       lore_codex: {
         Row: {
@@ -1821,6 +2036,24 @@ export type Database = {
           title: string
         }[]
       }
+      get_combat_entries: {
+        Args: { _table_id: string }
+        Returns: {
+          conditions: string[]
+          created_at: string
+          hp: number
+          id: string
+          initiative: number
+          is_hidden: boolean
+          is_player: boolean
+          max_hp: number
+          name: string
+          sheet_id: string
+          sort_order: number
+          table_id: string
+          tracker_id: string
+        }[]
+      }
       get_my_campaign_discord_webhook: {
         Args: { _table_id: string }
         Returns: string
@@ -1930,6 +2163,21 @@ export type Database = {
           title: string
         }[]
       }
+      get_table_dice_rolls: {
+        Args: { _limit?: number; _table_id: string }
+        Returns: {
+          created_at: string
+          crit: string
+          formula: string
+          id: string
+          is_masked: boolean
+          is_secret: boolean
+          results: Json
+          table_id: string
+          total: number
+          user_id: string
+        }[]
+      }
       get_user_equipped_cosmetics: {
         Args: { _user_id: string }
         Returns: {
@@ -1960,6 +2208,8 @@ export type Database = {
         }
         Returns: number
       }
+      handout_file_readable: { Args: { _name: string }; Returns: boolean }
+      handout_file_writable: { Args: { _name: string }; Returns: boolean }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -1985,6 +2235,26 @@ export type Database = {
       }
       public_accepted_count: { Args: { _table_id: string }; Returns: number }
       purchase_cosmetic: { Args: { _item_id: string }; Returns: Json }
+      roll_dice: {
+        Args: { _formula: string; _is_secret?: boolean; _table_id: string }
+        Returns: {
+          created_at: string
+          crit: string | null
+          formula: string
+          id: string
+          is_secret: boolean
+          results: NonNullable<Json>
+          table_id: string
+          total: number
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "dice_rolls"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       spend_tokens: {
         Args: { _amount: number; _reason: string; _related_table_id?: string }
         Returns: number

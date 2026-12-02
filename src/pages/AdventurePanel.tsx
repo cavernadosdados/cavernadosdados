@@ -34,6 +34,12 @@ import { NextSessionCard } from "@/components/NextSessionCard";
 import { CampaignDashboard } from "@/components/CampaignDashboard";
 import { WorldbuildingTab } from "@/components/worldbuilding/WorldbuildingTab";
 import { CharacterSheetsDialog } from "@/components/CharacterSheetsDialog";
+import { InitiativeTracker } from "@/components/live/InitiativeTracker";
+import { HandoutsBoard } from "@/components/live/HandoutsBoard";
+import { HandoutRevealOverlay } from "@/components/live/HandoutRevealOverlay";
+import { useTableLiveChannel } from "@/hooks/useTableLiveChannel";
+import { useHandouts, type HandoutItem } from "@/hooks/useHandouts";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { ScrollText } from "lucide-react";
 
 // Chip presets for quick-fill multi-select
@@ -139,6 +145,9 @@ const AdventurePanel = () => {
   const [feedbackTargetName, setFeedbackTargetName] = useState<string>("");
   const [feedbackSessionId, setFeedbackSessionId] = useState<string>("");
   const [feedbackSessionNumber, setFeedbackSessionNumber] = useState(0);
+  const [trackerOpen, setTrackerOpen] = useState(false);
+  const [activeHandoutId, setActiveHandoutId] = useState<string | null>(null);
+  const [pendingRevealId, setPendingRevealId] = useState<string | null>(null);
 
   // Player overlay state (triggered by realtime)
   const [showPlayerOverlay, setShowPlayerOverlay] = useState(false);
@@ -162,6 +171,33 @@ const AdventurePanel = () => {
   // Ownership-based flag: true ONLY for the master who owns this table.
   // All edit/management UI is gated by this — never by user_metadata.user_type.
   const isMaster = !!user && !!table && table.master_id === user.id;
+
+  useTableLiveChannel(tableId, (revealedId) => {
+    setPendingRevealId(revealedId);
+  });
+
+  const {
+    handouts,
+    isLoading: handoutsLoading,
+    createHandout,
+    isCreating: isCreatingHandout,
+    revealHandout,
+    hideHandout,
+    updateFog,
+    deleteHandout,
+  } = useHandouts(tableId, isMaster);
+
+  useEffect(() => {
+    if (!pendingRevealId) return;
+    const match = handouts.find((h) => h.id === pendingRevealId);
+    if (match) {
+      setActiveHandoutId(match.id);
+      setPendingRevealId(null);
+    }
+  }, [pendingRevealId, handouts]);
+
+  const activeHandout: HandoutItem | null =
+    activeHandoutId ? (handouts.find((h) => h.id === activeHandoutId) ?? null) : null;
 
   // Fetch campaign details
   const { data: campaign, refetch: refetchCampaign } = useQuery({
@@ -673,6 +709,16 @@ const AdventurePanel = () => {
               GMT-3
             </Badge>
 
+            <Button
+              variant={trackerOpen ? "default" : "outline"}
+              size="sm"
+              className="min-h-10 gap-1"
+              onClick={() => setTrackerOpen((v) => !v)}
+            >
+              <Swords className="h-4 w-4" />
+              Iniciativa
+            </Button>
+
             {isMaster && (
               <Button
                 variant="destructive"
@@ -690,6 +736,8 @@ const AdventurePanel = () => {
 
       {/* Content */}
       <main className="flex-1 p-3 sm:p-6 max-w-screen-xl mx-auto w-full overflow-x-hidden">
+        <div className="flex gap-6 items-start">
+        <div className="flex-1 min-w-0">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           <div className="overflow-x-auto scrollbar-hide -mx-3 sm:mx-0 mb-6">
             <TabsList className="w-max sm:w-full sm:justify-start bg-card border border-border mx-3 sm:mx-0">
@@ -712,6 +760,10 @@ const AdventurePanel = () => {
               <TabsTrigger value="sheets" className="gap-1 min-h-10">
                 <ScrollText className="h-4 w-4" />
                 Fichas
+              </TabsTrigger>
+              <TabsTrigger value="handouts" className="gap-1 min-h-10">
+                <Scroll className="h-4 w-4" />
+                Pistas
               </TabsTrigger>
               <TabsTrigger value="chat" className="gap-1 min-h-10">
                 <MessageSquare className="h-4 w-4" />
@@ -1207,6 +1259,22 @@ const AdventurePanel = () => {
             />
           </TabsContent>
 
+          {/* ===== PISTAS & HANDOUTS ===== */}
+          <TabsContent value="handouts" className="space-y-6">
+            <HandoutsBoard
+              handouts={handouts}
+              isLoading={handoutsLoading}
+              isMaster={isMaster}
+              acceptedPlayers={(acceptedPlayers ?? []) as any}
+              isCreating={isCreatingHandout}
+              onCreate={createHandout}
+              onOpenHandout={(h) => setActiveHandoutId(h.id)}
+              onReveal={revealHandout}
+              onHide={hideHandout}
+              onDelete={deleteHandout}
+            />
+          </TabsContent>
+
           {/* ===== CHAT DA MESA ===== */}
           <TabsContent value="chat" className="space-y-6">
             <MesaChat tableId={tableId!} tableTitle={table.title} />
@@ -1329,7 +1397,43 @@ const AdventurePanel = () => {
             </TabsContent>
           )}
         </Tabs>
+        </div>
+
+        {trackerOpen && tableId && (
+          <div className="hidden lg:block w-80 xl:w-96 shrink-0 sticky top-20">
+            <InitiativeTracker
+              tableId={tableId}
+              isMaster={isMaster}
+              onClose={() => setTrackerOpen(false)}
+            />
+          </div>
+        )}
+        </div>
       </main>
+
+      {tableId && (
+        <div className="lg:hidden">
+          <Sheet open={trackerOpen} onOpenChange={setTrackerOpen}>
+            <SheetContent side="right" className="w-[92vw] max-w-sm p-2">
+              <InitiativeTracker
+                tableId={tableId}
+                isMaster={isMaster}
+                onClose={() => setTrackerOpen(false)}
+              />
+            </SheetContent>
+          </Sheet>
+        </div>
+      )}
+
+      <HandoutRevealOverlay
+        handout={activeHandout}
+        open={Boolean(activeHandout)}
+        onOpenChange={(open) => {
+          if (!open) setActiveHandoutId(null);
+        }}
+        isMaster={isMaster}
+        onSaveFog={(handoutId, fogMask) => updateFog({ handoutId, fogMask })}
+      />
 
 
       {isMaster && tableId && (
