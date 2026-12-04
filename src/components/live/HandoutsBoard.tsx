@@ -176,11 +176,7 @@ export function HandoutsBoard({
                           src={h.signed_url}
                           alt={h.title}
                           data-no-lightbox="true"
-                          className={
-                            h.fog_enabled && !isMaster
-                              ? "w-full h-full object-cover blur-md opacity-40"
-                              : "w-full h-full object-cover"
-                          }
+                          className="w-full h-full object-cover"
                         />
                         {h.fog_enabled && (
                           <Badge className="absolute bottom-2 left-2 text-[10px] gap-1 bg-background/90 text-foreground border border-border">

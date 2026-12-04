@@ -44,11 +44,12 @@ export function useDiceRolls(tableId: string | undefined) {
   }, [tableId]);
 
   const rollsQuery = useQuery({
-    queryKey,
+    queryKey: [...queryKey, user?.id],
     enabled: !!tableId && !!user,
     queryFn: async (): Promise<TableDiceRoll[]> => {
+      if (!tableId) return [];
       const { data, error } = await supabase.rpc("get_table_dice_rolls", {
-        _table_id: tableId!,
+        _table_id: tableId,
         _limit: 200,
       });
       if (error) throw error;
@@ -141,7 +142,7 @@ export function useDiceRolls(tableId: string | undefined) {
       qc.invalidateQueries({ queryKey });
     },
     onError: (err: unknown) => {
-      const raw = err instanceof Error ? err.message : String(err ?? "");
+      const raw = err && typeof err === "object" && "message" in err ? String(err.message) : String(err ?? "");
       const description = raw.startsWith("CLIENT:")
         ? raw.slice("CLIENT:".length)
         : translateDiceRpcError(raw);

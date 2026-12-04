@@ -36,7 +36,7 @@ export function DiceRollerBar({
     const safeCount = Math.max(1, Math.min(20, Number.isFinite(count) ? count : 1));
     const safeMod = Math.max(-1000, Math.min(1000, Number.isFinite(modifier) ? modifier : 0));
     const modPart = safeMod > 0 ? `+${safeMod}` : safeMod < 0 ? `${safeMod}` : "";
-    void onRoll(`${safeCount}d${sides}${modPart}`, isSecret);
+    void onRoll(`${safeCount}d${sides}${modPart}`, isSecret).catch(() => {});
   };
 
   return (

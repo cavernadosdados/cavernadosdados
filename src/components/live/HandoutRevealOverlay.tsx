@@ -67,7 +67,7 @@ export function HandoutRevealOverlay({
 
         <div className="space-y-4 pt-1">
           {handout.signed_url && (
-            handout.kind === "map" && handout.fog_enabled ? (
+            handout.kind === "map" && handout.fog_enabled && isMaster ? (
               <FogMapCanvas
                 imageUrl={handout.signed_url}
                 title={handout.title}

@@ -39,7 +39,7 @@ import { HandoutsBoard } from "@/components/live/HandoutsBoard";
 import { HandoutRevealOverlay } from "@/components/live/HandoutRevealOverlay";
 import { useTableLiveChannel } from "@/hooks/useTableLiveChannel";
 import { useHandouts, type HandoutItem } from "@/hooks/useHandouts";
-import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { ScrollText } from "lucide-react";
 
 // Chip presets for quick-fill multi-select
@@ -146,6 +146,13 @@ const AdventurePanel = () => {
   const [feedbackSessionId, setFeedbackSessionId] = useState<string>("");
   const [feedbackSessionNumber, setFeedbackSessionNumber] = useState(0);
   const [trackerOpen, setTrackerOpen] = useState(false);
+  const [compactScreen, setCompactScreen] = useState(() => window.matchMedia("(max-width: 1023px)").matches);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 1023px)");
+    const update = () => setCompactScreen(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   const [activeHandoutId, setActiveHandoutId] = useState<string | null>(null);
   const [pendingRevealId, setPendingRevealId] = useState<string | null>(null);
 
@@ -1399,7 +1406,7 @@ const AdventurePanel = () => {
         </Tabs>
         </div>
 
-        {trackerOpen && tableId && (
+        {trackerOpen && tableId && !compactScreen && (
           <div className="hidden lg:block w-80 xl:w-96 shrink-0 sticky top-20">
             <InitiativeTracker
               tableId={tableId}
@@ -1411,10 +1418,12 @@ const AdventurePanel = () => {
         </div>
       </main>
 
-      {tableId && (
+      {tableId && compactScreen && (
         <div className="lg:hidden">
           <Sheet open={trackerOpen} onOpenChange={setTrackerOpen}>
             <SheetContent side="right" className="w-[92vw] max-w-sm p-2">
+              <SheetTitle className="sr-only">Iniciativa & Combate</SheetTitle>
+              <SheetDescription className="sr-only">Ordem de turnos da mesa</SheetDescription>
               <InitiativeTracker
                 tableId={tableId}
                 isMaster={isMaster}

@@ -134,6 +134,16 @@
   100% { transform: rotate(360deg) scale(1); opacity: 1; }
 }
 
+:root {
+  --fog-color: #080c0a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-dice-rune, .animate-dice-reveal, .animate-parchment-unfurl {
+    animation: none !important;
+  }
+}
+
 @keyframes dice-reveal {
   0% { opacity: 0; transform: translateY(8px) scale(0.96); }
   100% { opacity: 1; transform: translateY(0) scale(1); }

@@ -24,13 +24,14 @@ export function useCombatTracker(tableId: string | undefined, isMaster: boolean)
   const entriesKey = ["combat_entries", tableId];
 
   const trackerQuery = useQuery({
-    queryKey: trackerKey,
+    queryKey: [...trackerKey, user?.id],
     enabled: !!tableId && !!user,
     queryFn: async (): Promise<CombatTrackerState | null> => {
+      if (!tableId) return null;
       const { data, error } = await supabase
         .from("combat_trackers")
         .select("id, table_id, round, current_index, active")
-        .eq("table_id", tableId!)
+        .eq("table_id", tableId)
         .maybeSingle();
       if (error) throw error;
       return data;
@@ -38,18 +39,32 @@ export function useCombatTracker(tableId: string | undefined, isMaster: boolean)
   });
 
   const entriesQuery = useQuery({
-    queryKey: entriesKey,
+    queryKey: [...entriesKey, user?.id],
     enabled: !!tableId && !!user,
     queryFn: async (): Promise<CombatEntryItem[]> => {
+      if (!tableId) return [];
       const { data, error } = await supabase.rpc("get_combat_entries", {
-        _table_id: tableId!,
+        _table_id: tableId,
       });
       if (error) throw error;
       return sortCombatEntries((data ?? []) as CombatEntryItem[]);
     },
   });
 
-  const invalidateAll = () => {
+  const invalidateAll = async () => {
+    // Persist full-list positions so hidden combatants cannot shift a player's highlighted turn.
+    if (isMaster && tableId) {
+      const { data, error } = await supabase.rpc("get_combat_entries", { _table_id: tableId });
+      if (error) throw error;
+      const sorted = sortCombatEntries((data ?? []) as CombatEntryItem[]);
+      for (let i = 0; i < sorted.length; i++) {
+        const entry = sorted[i];
+        if (entry && entry.sort_order !== i) {
+          const { error: updateError } = await supabase.from("combat_entries").update({ sort_order: i }).eq("id", entry.id);
+          if (updateError) throw updateError;
+        }
+      }
+    }
     qc.invalidateQueries({ queryKey: trackerKey });
     qc.invalidateQueries({ queryKey: entriesKey });
   };
@@ -93,7 +108,7 @@ export function useCombatTracker(tableId: string | undefined, isMaster: boolean)
         is_hidden: input.isHidden,
         is_player: input.isPlayer ?? false,
         sheet_id: input.sheetId ?? null,
-        sort_order: (entriesQuery.data?.length ?? 0) + 1,
+        sort_order: (entriesQuery.data?.length ?? 0),
       });
       if (error) throw error;
       if (!tracker.active) {
@@ -157,8 +172,8 @@ export function useCombatTracker(tableId: string | undefined, isMaster: boolean)
       }
       return toInsert.length;
     },
-    onSuccess: (count) => {
-      invalidateAll();
+    onSuccess: async (count) => {
+      await invalidateAll();
       if (count && count > 0) {
         toast({ title: `${count} personagem(ns) importado(s)`, description: "Defina a iniciativa de cada um." });
       }
@@ -247,6 +262,7 @@ export function useCombatTracker(tableId: string | undefined, isMaster: boolean)
     updateEntry: updateEntryMutation.mutate,
     deleteEntry: deleteEntryMutation.mutate,
     stepTurn: stepTurnMutation.mutate,
+    isStepping: stepTurnMutation.isPending,
     endCombat: endCombatMutation.mutate,
     isEnding: endCombatMutation.isPending,
   };

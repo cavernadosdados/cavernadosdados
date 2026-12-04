@@ -41,6 +41,7 @@ export function InitiativeTracker({ tableId, isMaster, onClose }: InitiativeTrac
     updateEntry,
     deleteEntry,
     stepTurn,
+    isStepping,
     endCombat,
     isEnding,
   } = useCombatTracker(tableId, isMaster);
@@ -51,7 +52,7 @@ export function InitiativeTracker({ tableId, isMaster, onClose }: InitiativeTrac
   const [isHidden, setIsHidden] = useState(false);
   const [customCondition, setCustomCondition] = useState("");
 
-  const activeIndex = entries.length > 0 ? Math.min(tracker?.current_index ?? 0, entries.length - 1) : -1;
+  const activePosition = tracker?.current_index ?? 0;
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,10 +108,10 @@ export function InitiativeTracker({ tableId, isMaster, onClose }: InitiativeTrac
       {isMaster && entries.length > 0 && (
         <div className="flex items-center justify-between gap-1.5 px-3 py-2 border-b border-border bg-background/40">
           <div className="flex items-center gap-1">
-            <Button type="button" variant="outline" size="sm" className="h-8 px-2" onClick={() => stepTurn(-1)} title="Turno anterior">
+            <Button type="button" variant="outline" size="sm" className="h-8 px-2" disabled={isStepping} onClick={() => stepTurn(-1)} title="Turno anterior">
               <ChevronLeft className="h-4 w-4" />
             </Button>
-            <Button type="button" size="sm" className="h-8 px-2.5 gap-1 text-xs" onClick={() => stepTurn(1)}>
+            <Button type="button" size="sm" className="h-8 px-2.5 gap-1 text-xs" disabled={isStepping} onClick={() => stepTurn(1)}>
               Próximo
               <ChevronRight className="h-4 w-4" />
             </Button>
@@ -134,8 +135,8 @@ export function InitiativeTracker({ tableId, isMaster, onClose }: InitiativeTrac
               </p>
             </div>
           ) : (
-            entries.map((entry, idx) => {
-              const isCurrent = idx === activeIndex;
+            entries.map((entry) => {
+              const isCurrent = entry.sort_order === activePosition;
               return (
                 <div
                   key={entry.id}
@@ -253,14 +254,16 @@ export function InitiativeTracker({ tableId, isMaster, onClose }: InitiativeTrac
                         >
                           {cond}
                           {isMaster && (
-                            <button
+                            <Button
                               type="button"
+                              variant="ghost"
+                              size="icon"
                               onClick={() => toggleCondition(entry, cond)}
-                              className="hover:text-destructive"
+                              className="h-3 w-3 hover:text-destructive"
                               aria-label={`Remover condição ${cond}`}
                             >
                               ×
-                            </button>
+                            </Button>
                           )}
                         </Badge>
                       ))}

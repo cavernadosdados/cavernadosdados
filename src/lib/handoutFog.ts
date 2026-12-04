@@ -2,6 +2,7 @@ export interface FogMask {
   cols: number;
   rows: number;
   revealed: number[];
+  source_path?: string;
 }
 
 export const DEFAULT_FOG_MASK: FogMask = {
@@ -25,7 +26,7 @@ export function normalizeFogMask(raw: unknown): FogMask {
         )
       )
     : [];
-  return { cols, rows, revealed: list };
+  return { cols, rows, revealed: list, ...(typeof obj.source_path === "string" ? { source_path: obj.source_path } : {}) };
 }
 
 /** Paints (reveals or hides) cells within `radius` grid cells around normalized coordinates (nx, ny in 0..1). */

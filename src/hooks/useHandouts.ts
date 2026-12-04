@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "@/hooks/use-toast";
-import { type FogMask, normalizeFogMask } from "@/lib/handoutFog";
+import { type FogMask, normalizeFogMask, DEFAULT_FOG_MASK } from "@/lib/handoutFog";
+import { renderFogImage } from "@/lib/fogImage";
 
 export type HandoutKind = "letter" | "image" | "map" | "riddle";
 
@@ -36,18 +37,23 @@ export function useHandouts(tableId: string | undefined, isMaster: boolean) {
   const queryKey = ["table_handouts", tableId];
 
   const handoutsQuery = useQuery({
-    queryKey,
+    queryKey: [...queryKey, user?.id, isMaster],
     enabled: !!tableId && !!user,
     queryFn: async (): Promise<HandoutItem[]> => {
+      if (!tableId) return [];
       const { data, error } = await supabase
         .from("handouts")
         .select("*")
-        .eq("table_id", tableId!)
+        .eq("table_id", tableId)
         .order("created_at", { ascending: false });
       if (error) throw error;
 
       const rows = data ?? [];
-      const paths = rows.map((r) => r.image_path).filter((p): p is string => !!p);
+      const getImagePath = (r: typeof rows[number]) => {
+        const mask = normalizeFogMask(r.fog_mask);
+        return isMaster && r.fog_enabled && mask.source_path ? mask.source_path : r.image_path;
+      };
+      const paths = rows.map(getImagePath).filter((p): p is string => !!p);
       const signedMap = new Map<string, string>();
 
       if (paths.length > 0) {
@@ -69,7 +75,7 @@ export function useHandouts(tableId: string | undefined, isMaster: boolean) {
         title: r.title,
         body: r.body,
         image_path: r.image_path,
-        signed_url: r.image_path ? (signedMap.get(r.image_path) ?? null) : null,
+        signed_url: getImagePath(r) ? (signedMap.get(getImagePath(r) ?? "") ?? null) : null,
         fog_enabled: r.fog_enabled,
         fog_mask: normalizeFogMask(r.fog_mask),
         recipients: r.recipients,
@@ -138,8 +144,22 @@ export function useHandouts(tableId: string | undefined, isMaster: boolean) {
       if (!title || title.length > 120) throw new Error("Informe um título entre 1 e 120 caracteres.");
 
       let imagePath: string | null = null;
+      let fogMask: FogMask = { ...DEFAULT_FOG_MASK, revealed: [] };
+      let sourcePath: string | null = null;
       if (input.imageFile) {
         imagePath = await uploadAndModerateImage(input.imageFile);
+        if (input.kind === "map" && input.fogEnabled) {
+          sourcePath = imagePath;
+          fogMask = { ...fogMask, source_path: sourcePath };
+          const obscured = await renderFogImage(input.imageFile, fogMask);
+          const derivativePath = `${tableId}/${crypto.randomUUID()}.png`;
+          const { error: renderError } = await supabase.storage.from("handouts").upload(derivativePath, obscured, { contentType: "image/png" });
+          if (renderError) {
+            await supabase.storage.from("handouts").remove([sourcePath]);
+            throw renderError;
+          }
+          imagePath = derivativePath;
+        }
       }
 
       const { data, error } = await supabase
@@ -152,15 +172,21 @@ export function useHandouts(tableId: string | undefined, isMaster: boolean) {
           body: input.body.trim() || null,
           image_path: imagePath,
           fog_enabled: input.kind === "map" && input.fogEnabled && !!imagePath,
+          fog_mask: { ...fogMask },
           recipients: input.recipients && input.recipients.length > 0 ? input.recipients : null,
-          revealed_at: input.revealNow ? new Date().toISOString() : null,
+          revealed_at: null,
         })
         .select("id")
         .single();
 
       if (error) {
         if (imagePath) await supabase.storage.from("handouts").remove([imagePath]);
+        if (sourcePath) await supabase.storage.from("handouts").remove([sourcePath]);
         throw error;
+      }
+      if (input.revealNow) {
+        const { error: revealError } = await supabase.from("handouts").update({ revealed_at: new Date().toISOString() }).eq("id", data.id);
+        if (revealError) throw revealError;
       }
       return data;
     },
@@ -209,11 +235,25 @@ export function useHandouts(tableId: string | undefined, isMaster: boolean) {
 
   const updateFogMutation = useMutation({
     mutationFn: async ({ handoutId, fogMask }: { handoutId: string; fogMask: FogMask }) => {
+      const handout = handoutsQuery.data?.find((h) => h.id === handoutId);
+      const sourcePath = handout?.fog_mask.source_path;
+      if (!isMaster || !sourcePath || !tableId) throw new Error("Mapa original indisponível.");
+      const { data: source, error: downloadError } = await supabase.storage.from("handouts").download(sourcePath);
+      if (downloadError || !source) throw downloadError ?? new Error("Mapa original indisponível.");
+      const nextMask = { ...fogMask, source_path: sourcePath };
+      const composite = await renderFogImage(source, nextMask);
+      const nextPath = `${tableId}/${crypto.randomUUID()}.png`;
+      const { error: uploadError } = await supabase.storage.from("handouts").upload(nextPath, composite, { contentType: "image/png" });
+      if (uploadError) throw uploadError;
       const { error } = await supabase
         .from("handouts")
-        .update({ fog_mask: fogMask as unknown as Record<string, never> })
+        .update({ fog_mask: { ...nextMask }, image_path: nextPath })
         .eq("id", handoutId);
-      if (error) throw error;
+      if (error) {
+        await supabase.storage.from("handouts").remove([nextPath]);
+        throw error;
+      }
+      if (handout?.image_path) await supabase.storage.from("handouts").remove([handout.image_path]);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey });
@@ -222,11 +262,13 @@ export function useHandouts(tableId: string | undefined, isMaster: boolean) {
 
   const deleteMutation = useMutation({
     mutationFn: async ({ id, imagePath }: { id: string; imagePath: string | null }) => {
+      const sourcePath = handoutsQuery.data?.find((h) => h.id === id)?.fog_mask.source_path;
       const { error } = await supabase.from("handouts").delete().eq("id", id);
       if (error) throw error;
       if (imagePath) {
         await supabase.storage.from("handouts").remove([imagePath]);
       }
+      if (sourcePath) await supabase.storage.from("handouts").remove([sourcePath]);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey });
